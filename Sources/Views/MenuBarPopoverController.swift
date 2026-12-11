@@ -11,6 +11,8 @@ final class MenuBarPopoverController: NSObject {
     private(set) var isOpen = false
     private var eventMonitor: Any?
     private var localEventMonitor: Any?
+    private var isObservingRecording = false
+    private var isShowingRecording = false
 
     var originScreen: NSScreen? {
         statusItem?.button?.window?.screen
@@ -39,13 +41,76 @@ final class MenuBarPopoverController: NSObject {
     }
 
     func setVisible(_ visible: Bool) {
+        observeRecording()
         if visible { setup() }
         else { closePopover() }
-        statusItem?.isVisible = visible
+        statusItem?.isVisible = visible || isShowingRecording
+    }
+
+    // MARK: - Recording stop control
+
+    /// While a recording runs the status item turns into a red stop button
+    /// with the elapsed time, even if the menu bar icon is switched off, so a
+    /// recording can always be stopped when the floating bar is out of sight.
+    private func observeRecording() {
+        guard !isObservingRecording else { return }
+        isObservingRecording = true
+        trackRecording()
+    }
+
+    private func trackRecording() {
+        withObservationTracking {
+            _ = ScreenRecordingManager.shared.state
+            _ = ScreenRecordingManager.shared.elapsedTime
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.applyRecordingState()
+                self?.trackRecording()
+            }
+        }
+    }
+
+    private func applyRecordingState() {
+        let manager = ScreenRecordingManager.shared
+        guard manager.state == .recording || manager.state == .paused else {
+            if isShowingRecording { restoreIdleStatusItem() }
+            return
+        }
+
+        setup()
+        guard let item = statusItem, let button = item.button else { return }
+        if !isShowingRecording {
+            closePopover()
+            isShowingRecording = true
+            item.isVisible = true
+            item.length = NSStatusItem.variableLength
+            let symbol = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
+            button.image = symbol?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
+            button.imagePosition = .imageLeading
+            button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+            button.toolTip = "Stop and save the recording"
+            button.setAccessibilityLabel("Stop and save the recording")
+        }
+        button.title = " " + manager.formattedElapsedTime
+    }
+
+    private func restoreIdleStatusItem() {
+        isShowingRecording = false
+        guard let item = statusItem, let button = item.button else { return }
+        button.image = NSImage(named: "MenuBarIcon")
+        button.image?.isTemplate = true
+        button.title = ""
+        button.imagePosition = .imageOnly
+        button.toolTip = nil
+        button.setAccessibilityLabel("BetterShot")
+        item.length = NSStatusItem.squareLength
+        item.isVisible = AppPreferences.visibility().menuBar
     }
 
     @objc private func togglePopover(_ sender: NSStatusBarButton) {
-        if isOpen {
+        if isShowingRecording {
+            ScreenRecordingManager.shared.stopRecording()
+        } else if isOpen {
             closePopover()
         } else {
             openPopover()

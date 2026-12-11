@@ -17,6 +17,12 @@ extension ShortcutService {
                 ToastWindow.shared.show(isError: true, title: "No previous region", message: "Select an area with BetterShot’s adjustable selector first.", systemIcon: "rectangle.dashed", on: screen)
             }
         case .recording, .recordingOptions:
+            // The key that opens the bar also stops a running recording, so
+            // there is always a way to end one when the bar is out of sight.
+            if action == .recording, manager.state == .recording || manager.state == .paused {
+                manager.stopRecording()
+                return
+            }
             RecordingBarPresenter.shared.showPicker(recordingOptions: action == .recordingOptions)
         case .recordArea:
             guard !manager.isActive else { return }

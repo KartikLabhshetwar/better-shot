@@ -76,7 +76,7 @@ Original captures and source recordings are never modified.
 | Region screenshot | `⌘⇧4` |
 | Fullscreen screenshot | `⌘⇧3` |
 | Capture previous region | `⌘⇧1` |
-| Capture and recording bar | `⌘⇧2` |
+| Capture and recording bar (stops a recording in progress) | `⌘⇧2` |
 | Recording options | `⌘⇧5` |
 | OCR text scan | `⌘⇧O` |
 | Color picker | `⌘⇧C` |
