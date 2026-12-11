@@ -31,6 +31,7 @@ enum BetterShotPreferences {
     static let recordingCameraDeviceIDKey = "recordingCameraDeviceID"
     static let recordingMicrophoneDeviceIDKey = "recordingMicrophoneDeviceID"
     static let recordingSystemAudioKey = "recordingSystemAudio"
+    static let recordingQualityKey = "recordingQuality"
     static let recordingStartDelaySecondsKey = "recordingStartDelaySeconds"
     static let recordingTeleprompterEnabledKey = "recordingTeleprompterEnabled"
     static let recordingTeleprompterScriptKey = "recordingTeleprompterScript"
@@ -86,6 +87,12 @@ enum BetterShotPreferences {
     static var recordingSystemAudio: Bool {
         get { UserDefaults.standard.bool(forKey: recordingSystemAudioKey) }
         set { UserDefaults.standard.set(newValue, forKey: recordingSystemAudioKey) }
+    }
+
+    /// Encoder preset for new screen recordings. Defaults to Standard.
+    static var recordingQuality: ScreenRecordingQuality {
+        get { UserDefaults.standard.string(forKey: recordingQualityKey).flatMap(ScreenRecordingQuality.init(rawValue:)) ?? .standard }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: recordingQualityKey) }
     }
 
     /// Countdown delay (in seconds) before a recording starts. 0 means off.

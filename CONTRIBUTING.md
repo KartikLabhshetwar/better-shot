@@ -263,6 +263,10 @@ Recording capture starts at `RecordingCaptureEntry` and `ScreenRecordingManager`
 Packages retain `screen.mov`, optional `camera.mov`, input/capture/edit metadata,
 and a flattened deliverable. Source movies remain unchanged. Input capture is
 limited to the supported pointer and shortcut events; never record plain typing.
+`ScreenRecordingQuality` (Settings > Recording > Quality) sets the encoder preset for
+`screen.mov`: Standard (60 fps, at least 20 Mbps) is the default, Meeting (30 fps,
+2 to 4 Mbps) is for calls and shared screens. It only affects new recordings. Keep
+audio at 44.1 or 48 kHz in either preset; AAC at 16 kHz fails to encode.
 
 `RecordingStudioLayout`, in
 [RecordingStudioStyle.swift](Sources/BetterShot/RecordingStudioStyle.swift), supplies

@@ -86,11 +86,41 @@ private enum ScreenRecordingFinishAction: Equatable {
     case terminate
 }
 
+/// How hard the screen capture is encoded. Standard keeps headroom for fast
+/// motion; Meeting is for calls and shared screens, where text and slides sit
+/// still, and holds an hour-long recording to a fraction of the size.
+nonisolated enum ScreenRecordingQuality: String, CaseIterable, Identifiable, Sendable {
+    case standard
+    case meeting
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: "Standard"
+        case .meeting: "Meeting (smaller files)"
+        }
+    }
+
+    var frameRate: Int {
+        self == .meeting ? 30 : 60
+    }
+
+    /// Meeting is about one bit per pixel per second, held between 2 and 4 Mbps.
+    func videoBitRate(width: Int, height: Int) -> Int {
+        switch self {
+        case .standard: max(20_000_000, width * height * 4)
+        case .meeting: min(max(width * height, 2_000_000), 4_000_000)
+        }
+    }
+}
+
 /// What gets captured besides screen pixels, resolved from preferences at start.
 nonisolated struct ScreenRecordingCaptureOptions: Sendable {
     var capturesSystemAudio = false
     var microphoneDeviceID: String?
     var cameraDeviceID: String?
+    var quality = ScreenRecordingQuality.standard
 
     /// ScreenCaptureKit records microphones from macOS 15; there is no other narration capture path.
     static var supportsMicrophone: Bool {
@@ -106,6 +136,7 @@ nonisolated struct ScreenRecordingCaptureOptions: Sendable {
         options.microphoneDeviceID = micID.isEmpty ? nil : micID
         let cameraID = BetterShotPreferences.recordingCameraDeviceID
         options.cameraDeviceID = cameraID.isEmpty ? nil : cameraID
+        options.quality = BetterShotPreferences.recordingQuality
         return options
     }
 }
@@ -200,6 +231,7 @@ final class ScreenRecordingManager {
                     outputURL: session.screenURL,
                     videoWidth: target.width,
                     videoHeight: target.height,
+                    quality: options.quality,
                     includesSystemAudio: options.capturesSystemAudio,
                     includesMicrophone: options.microphoneDeviceID != nil
                 )
@@ -934,7 +966,7 @@ nonisolated final class ScreenRecordingCapture: NSObject, SCStreamOutput, SCStre
         if let sourceRect {
             configuration.sourceRect = sourceRect
         }
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(options.quality.frameRate))
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.queueDepth = 3
         // The OS cursor stays out of the pixels; its position is logged to
@@ -1035,6 +1067,7 @@ nonisolated private final class ScreenRecordingWriter: @unchecked Sendable {
         outputURL: URL,
         videoWidth: Int,
         videoHeight: Int,
+        quality: ScreenRecordingQuality,
         includesSystemAudio: Bool,
         includesMicrophone: Bool
     ) throws {
@@ -1045,14 +1078,14 @@ nonisolated private final class ScreenRecordingWriter: @unchecked Sendable {
         // leaves a file playable up to the last fragment.
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
 
-        let bitRate = max(20_000_000, videoWidth * videoHeight * 4)
+        let bitRate = quality.videoBitRate(width: videoWidth, height: videoHeight)
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: videoWidth,
             AVVideoHeightKey: videoHeight,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitRate,
-                AVVideoExpectedSourceFrameRateKey: 60,
+                AVVideoExpectedSourceFrameRateKey: quality.frameRate,
                 AVVideoMaxKeyFrameIntervalKey: 60
             ] as [String: Any]
         ]
