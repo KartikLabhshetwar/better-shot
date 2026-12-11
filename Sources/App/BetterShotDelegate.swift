@@ -6,6 +6,7 @@ import TipKit
 final class BetterShotDelegate: NSObject, NSApplicationDelegate {
     private var didFinishLaunching = false
     private var pendingURLActions: [CaptureURLAction] = []
+    private var terminationSignalSources: [DispatchSourceSignal] = []
 
     /// The notification delegate has to be in place before launch finishes,
     /// or the system handles clicks on export notifications itself and never
@@ -16,6 +17,7 @@ final class BetterShotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard ProcessInfo.processInfo.environment["BETTERSHOT_TESTING"] != "1" else { return }
+        installTerminationSignalHandlers()
         DeckStaging.purge()
         AppPreferences.migrateEditorPreferences()
         AppPreferences.applyAppearance()
@@ -89,6 +91,36 @@ final class BetterShotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         ShortcutService.shared.unregisterAll()
+    }
+
+    /// `kill`, `killall` and Ctrl-C in a terminal deliver SIGTERM, SIGINT or
+    /// SIGHUP, which by default end the process before any AppKit termination
+    /// code runs, leaving a recording without its cursor and Studio metadata.
+    /// Route them to a quiet save-then-quit instead of the confirmation alert
+    /// a menu Quit shows, since nobody is at the keyboard to answer it.
+    private func installTerminationSignalHandlers() {
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { [weak self] in self?.finishRecordingThenQuit() }
+            source.resume()
+            terminationSignalSources.append(source)
+        }
+    }
+
+    private func finishRecordingThenQuit() {
+        guard ScreenRecordingManager.shared.isActive else {
+            NSApp.terminate(nil)
+            return
+        }
+        ScreenRecordingManager.shared.finishForTermination { session in
+            Task { @MainActor in
+                if let session {
+                    _ = await ScreenshotHistoryStore.shared.importRecordingSession(session)
+                }
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     /// Quitting mid-recording finishes and saves the recording first, and
