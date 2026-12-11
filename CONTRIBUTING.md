@@ -213,6 +213,10 @@ Discard and Start Over, including their shortcuts, use
 `RecordingBarPresenter.confirmRecordingAction` and a standalone `NSAlert.runModal()`.
 Do not attach SwiftUI alerts or sheets to the transparent recording panel: its
 oversized hosting area becomes an opaque backdrop. Cancel preserves the recording.
+A running recording can always be stopped without the floating bar:
+`MenuBarPopoverController` turns the status item into a red stop button with the
+elapsed time (even when the menu bar icon is off), and the Capture and Recording Bar
+shortcut stops and saves it instead of reopening the picker.
 Run `BETTERSHOT_CHECK_CAPTURE_UI=1 bash Tests/run-exports.sh` after building for
 focused light/dark capture layout checks without generating a video fixture.
 Keep source selection separate from starting a recording, preserve permission checks
