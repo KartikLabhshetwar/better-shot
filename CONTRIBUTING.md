@@ -260,6 +260,10 @@ and reflection while retaining editable annotations and undo history. A
 low-resolution preview must never become an export source.
 
 Recording capture starts at `RecordingCaptureEntry` and `ScreenRecordingManager`.
+Quitting mid-recording goes through `applicationShouldTerminate`; SIGTERM, SIGINT and
+SIGHUP (`kill`, `killall`, Ctrl-C) are caught in `BetterShotDelegate` and run the same
+`ScreenRecordingManager.finishForTermination` save without the confirmation alert, so
+the movie, `input.json` and `capture.json` are all written before the process exits.
 Packages retain `screen.mov`, optional `camera.mov`, input/capture/edit metadata,
 and a flattened deliverable. Source movies remain unchanged. Input capture is
 limited to the supported pointer and shortcut events; never record plain typing.
