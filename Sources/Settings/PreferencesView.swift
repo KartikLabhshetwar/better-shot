@@ -1022,6 +1022,7 @@ struct RecordingSettingsTab: View {
     @AppStorage(BetterShotPreferences.recordingMicrophoneDeviceIDKey) private var microphoneID: String = ""
     @AppStorage(BetterShotPreferences.recordingSystemAudioKey) private var captureAudio: Bool = false
     @AppStorage(AppPreferences.recordingCaptureKeystrokesKey) private var captureKeystrokes: Bool = false
+    @AppStorage(BetterShotPreferences.recordingQualityKey) private var recordingQuality = ScreenRecordingQuality.standard
     @AppStorage(BetterShotPreferences.recordingStartDelaySecondsKey) private var startDelaySeconds: Int = 0
     @AppStorage(BetterShotPreferences.recordingTeleprompterEnabledKey) private var teleprompterEnabled: Bool = false
     @AppStorage(AppPreferences.openEditorAfterRecordingKey) private var openEditor = AppPreferences.openEditorAfterRecording
@@ -1084,6 +1085,16 @@ struct RecordingSettingsTab: View {
                     }
             } footer: {
                 Text("The recording bar offers the same choices right before you record. The cursor is always saved separately so you can restyle it in the editor.")
+            }
+
+            SettingsGroup("Quality") {
+                SettingRow("Recording quality", caption: "Meeting records at 30 fps and a few Mbps, enough for readable text on a call or shared screen. Use Standard for fast motion.") {
+                    Picker("Recording quality", selection: $recordingQuality) {
+                        ForEach(ScreenRecordingQuality.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
             }
 
             SettingsGroup("Before Recording") {
@@ -1157,6 +1168,7 @@ struct RecordingSettingsTab: View {
                 microphoneID = ""
                 captureAudio = false
                 captureKeystrokes = false
+                recordingQuality = .standard
                 startDelaySeconds = 0
                 teleprompterEnabled = false
                 openEditor = false
