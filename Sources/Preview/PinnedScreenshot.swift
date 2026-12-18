@@ -95,7 +95,6 @@ final class PinnedScreenshotController {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
 
         let contentView = PinnedScreenshotView(
             media: media,
@@ -156,6 +155,15 @@ struct PinnedScreenshotView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .shadow(color: .black.opacity(0.4), radius: 12, x: 0, y: 4)
                 .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
+                // Receive presses above the hosted media, but below the close button.
+                .overlay {
+                    PinnedMediaInput { delta in
+                        let newScale = (scaleFactor + delta * 0.05).clamped(to: minScale...maxScale)
+                        scaleFactor = newScale
+                        onResize(CGSize(width: originalDisplaySize.width * newScale,
+                                        height: originalDisplaySize.height * newScale))
+                    }
+                }
 
             // Close (X) button — visible on hover
             if isHovered {
@@ -175,13 +183,6 @@ struct PinnedScreenshotView: View {
             withAnimation(.easeInOut(duration: 0.15)) {
                 isHovered = hovering
             }
-        }
-        // Resize via scroll wheel
-        .onScrollWheel { delta in
-            let newScale = (scaleFactor + delta * 0.05).clamped(to: minScale...maxScale)
-            scaleFactor = newScale
-            onResize(CGSize(width: originalDisplaySize.width * newScale,
-                            height: originalDisplaySize.height * newScale))
         }
         // Right-click context menu
         .contextMenu {
@@ -244,46 +245,40 @@ private final class _PassthroughAVPlayerView: AVPlayerView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-// MARK: - Scroll-wheel modifier
+// MARK: - Pinned media input
 
-private struct ScrollWheelModifier: ViewModifier {
+private struct PinnedMediaInput: NSViewRepresentable {
     let handler: (CGFloat) -> Void
 
-    func body(content: Content) -> some View {
-        content.background(
-            ScrollWheelView(handler: handler)
-        )
-    }
-}
-
-private struct ScrollWheelView: NSViewRepresentable {
-    let handler: (CGFloat) -> Void
-
-    func makeNSView(context: Context) -> _ScrollWheelNSView {
-        let v = _ScrollWheelNSView()
+    func makeNSView(context: Context) -> PinnedMediaInputView {
+        let v = PinnedMediaInputView()
         v.handler = handler
         return v
     }
 
-    func updateNSView(_ nsView: _ScrollWheelNSView, context: Context) {
+    func updateNSView(_ nsView: PinnedMediaInputView, context: Context) {
         nsView.handler = handler
     }
 }
 
-final class _ScrollWheelNSView: NSView {
+private final class PinnedMediaInputView: NSView {
     var handler: ((CGFloat) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard !event.modifierFlags.contains(.control) else {
+            super.mouseDown(with: event)
+            return
+        }
+        window?.performDrag(with: event)
+    }
+
     override func scrollWheel(with event: NSEvent) {
         let delta = event.deltaY
         handler?(delta)
-    }
-}
-
-private extension View {
-    func onScrollWheel(_ handler: @escaping (CGFloat) -> Void) -> some View {
-        modifier(ScrollWheelModifier(handler: handler))
     }
 }
 
