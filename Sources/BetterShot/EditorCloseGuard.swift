@@ -59,6 +59,18 @@ final class EditorCloseGuard: NSObject, NSWindowDelegate {
         previousDelegate = nil
     }
 
+    /// Closes like the close button, so unsaved edits still get the prompt.
+    func requestClose() {
+        attachedWindow?.performClose(nil)
+    }
+
+    /// Closes the window without the unsaved-changes prompt.
+    func closeWithoutPrompt() {
+        guard let attachedWindow else { return }
+        isCloseApproved = true
+        attachedWindow.close()
+    }
+
     /// Mirrors the dirty state onto the close button's dot, so the prompt is
     /// never the first hint that something is unsaved.
     func refreshDocumentEdited() {

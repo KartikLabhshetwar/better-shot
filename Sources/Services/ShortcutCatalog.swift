@@ -93,6 +93,8 @@ extension ShortcutService {
         case imageRotateRight = 135
         case imageFlipHorizontal = 136
         case imageFlipVertical = 137
+        case imageCopyAndClose = 138
+        case imageSaveAndClose = 139
         case videoSave = 200
         case videoExport = 201
         case videoShare = 202
@@ -177,6 +179,8 @@ extension ShortcutService {
             case .imageRotateRight: "Rotate Image Right"
             case .imageFlipHorizontal: "Flip Image Horizontal"
             case .imageFlipVertical: "Flip Image Vertical"
+            case .imageCopyAndClose: "Copy and Close Editor"
+            case .imageSaveAndClose: "Save and Close Editor"
             case .videoSave: "Save Project"
             case .videoExport: "Export Video"
             case .videoShare: "Share to Cloud"
@@ -207,7 +211,7 @@ extension ShortcutService {
             case .recordingOptions, .recordArea, .stopRecording, .pauseRecording, .restartRecording, .discardRecording: .recording
             case .togglePreviews, .savePreviews, .closePreviews: .preview
             case .imageBackground, .imageSelect, .imageCrop, .imageRectangle, .imageFilledRectangle, .imageEllipse, .imageLine, .imageArrow, .imageFreehand, .imageCounter, .imageText, .imageHighlight, .imagePixelate, .imageBlur: .imageTools
-            case .imageSave, .imageExport, .imageCopy, .imageShare, .imageUndo, .imageRedo, .imageSelectAll, .imageDelete, .imageZoomIn, .imageZoomOut, .imageFit, .imageActualSize, .imageIncreaseSize, .imageDecreaseSize, .imageRotateLeft, .imageRotateRight, .imageFlipHorizontal, .imageFlipVertical: .imageEditing
+            case .imageSave, .imageExport, .imageCopy, .imageShare, .imageUndo, .imageRedo, .imageSelectAll, .imageDelete, .imageZoomIn, .imageZoomOut, .imageFit, .imageActualSize, .imageIncreaseSize, .imageDecreaseSize, .imageRotateLeft, .imageRotateRight, .imageFlipHorizontal, .imageFlipVertical, .imageCopyAndClose, .imageSaveAndClose: .imageEditing
             case .videoSave, .videoExport, .videoShare, .videoPlay, .videoStart, .videoEnd, .videoSplitTool, .videoCut, .videoDelete, .videoUndo, .videoRedo, .videoZoomIn, .videoZoomOut, .videoFit, .videoCrop, .videoBlur, .videoPixelate, .videoInspector, .videoAddZoom: .videoEditing
             }
         }

@@ -5,6 +5,12 @@ All notable changes to Better Shot will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Leave the image editor in one keystroke.** Two new editor shortcuts, unassigned by default, can be set in Settings > Shortcuts: Copy and Close Editor copies the annotated image to the clipboard and closes the editor without asking to save, and Save and Close Editor saves like `⌘S`, then closes. Both also work while you are typing in a text annotation. Escape now closes the editor too, asking first only if there are unsaved edits; while cropping or typing it still cancels the crop or ends the text edit.
+
 ## [0.5.9] - 2026-10-11
 
 ### Added
