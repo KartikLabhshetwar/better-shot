@@ -53,7 +53,8 @@ final class EditorShortcutHandlerView: NSView {
         let modifiers = ShortcutService.Shortcut.modifiers(from: event.modifierFlags)
         let action = service.action(keyCode: UInt32(event.keyCode), modifiers: modifiers, scope: scope)
         if window.firstResponder is NSTextView {
-            guard (action == .imageSave || action == .videoSave), event.modifierFlags.contains(.command) else { return false }
+            let passesThroughText: Set<ShortcutService.Action> = [.imageSave, .videoSave, .imageSaveAndClose, .imageCopyAndClose]
+            guard let action, passesThroughText.contains(action), event.modifierFlags.contains(.command) else { return false }
         }
         if intercept?(event) == true { return true }
         guard let action else { return false }

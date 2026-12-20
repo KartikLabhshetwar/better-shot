@@ -133,7 +133,13 @@ struct AnnotationEditorWindow: View {
                 closeGuard.refreshDocumentEdited()
             }
             .background(EditorShortcutHandler(scope: .image, intercept: { event in
-                guard model.isCropping else { return false }
+                guard model.isCropping else {
+                    // Escape is reserved in shortcut settings, so closing on it is handled here.
+                    guard event.keyCode == 53,
+                          event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+                    closeGuard.requestClose()
+                    return true
+                }
                 if event.keyCode == 36 || event.keyCode == 76 { model.applyCrop() }
                 else if event.keyCode == 53 || ShortcutService.shared.action(
                     keyCode: UInt32(event.keyCode), modifiers: ShortcutService.Shortcut.modifiers(from: event.modifierFlags),
@@ -162,6 +168,10 @@ struct AnnotationEditorWindow: View {
         case .imageCopy:
             guard model.previewImage != nil, !isCopying, !isExporting else { return true }
             copyToClipboard()
+        case .imageCopyAndClose:
+            guard model.previewImage != nil, !isCopying, !isExporting, !isSaving else { return true }
+            copyToClipboard(closeAfter: true)
+        case .imageSaveAndClose: saveEdits(closeAfter: true)
         case .imageUndo: model.undo()
         case .imageRedo: model.redo()
         case .imageSelectAll: model.selectAllAnnotations()
@@ -327,7 +337,7 @@ struct AnnotationEditorWindow: View {
     /// The standard trailing actions shown when not cropping.
     @ViewBuilder
     private var editingActions: some View {
-        Button(action: saveEdits) {
+        Button { saveEdits() } label: {
             if isSaving {
                 ProgressView().controlSize(.small)
             } else if saveFlash {
@@ -379,7 +389,7 @@ struct AnnotationEditorWindow: View {
                     .disabled(model.previewImage == nil || model.imageSize == .zero || uploadPhase.isUploading || isExporting)
                 }
 
-                Button(action: copyToClipboard) {
+                Button { copyToClipboard() } label: {
                     if isCopying {
                         ProgressView().controlSize(.small)
                     } else if copyFlash {
@@ -538,7 +548,7 @@ struct AnnotationEditorWindow: View {
     /// The clipboard route out of the editor: renders the current edits and hands
     /// them straight to the pasteboard, so a screenshot meant for a chat message
     /// costs no save panel and leaves no file to hunt down afterwards.
-    private func copyToClipboard() {
+    private func copyToClipboard(closeAfter: Bool = false) {
         clearInspectorFocus()
         guard let sourceURL = model.sourceURL, !isCopying, !isExporting else { return }
         let baseURL = model.baseImageURL ?? sourceURL
@@ -555,7 +565,7 @@ struct AnnotationEditorWindow: View {
                 // The clipboard helper keeps a private snapshot for terminals
                 // and apps that paste files, independent of future edits or Save.
                 try ScreenshotFileActions.copyPNGToClipboard(from: renderedURL, of: sourceURL)
-                flashCopyConfirmation()
+                if closeAfter { closeGuard.closeWithoutPrompt() } else { flashCopyConfirmation() }
             } catch {
                 model.errorMessage = "Failed to copy annotation: \(error.localizedDescription)"
             }
@@ -748,7 +758,7 @@ struct AnnotationEditorWindow: View {
     }
 
     /// Cmd-S saves even an untouched screenshot that has not been exported yet.
-    private func saveEdits() {
+    private func saveEdits(closeAfter: Bool = false) {
         clearInspectorFocus()
         guard model.sourceURL != nil, model.previewImage != nil, !isSaving, !isExporting, !isCopying else { return }
 
@@ -762,7 +772,7 @@ struct AnnotationEditorWindow: View {
                     originalURL: sourceURL,
                     historyURL: resultURL
                 )
-                flashSaveConfirmation()
+                if closeAfter { closeGuard.closeWithoutPrompt() } else { flashSaveConfirmation() }
             } catch {
                 model.errorMessage = "Failed to save annotation: \(error.localizedDescription)"
             }
