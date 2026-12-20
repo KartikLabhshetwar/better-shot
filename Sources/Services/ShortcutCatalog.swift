@@ -253,8 +253,6 @@ extension ShortcutService {
             case .imageZoomOut: Shortcut(keyCode: UInt32(kVK_ANSI_Minus), modifiers: UInt32(cmdKey), enabled: true)
             case .imageFit: Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey), enabled: true)
             case .imageActualSize: Shortcut(keyCode: UInt32(kVK_ANSI_0), modifiers: UInt32(cmdKey), enabled: true)
-            case .imageCopyAndClose: Shortcut(keyCode: UInt32(kVK_Return), modifiers: UInt32(cmdKey), enabled: true)
-            case .imageSaveAndClose: Shortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(cmdKey | optionKey), enabled: true)
             case .videoSave: Shortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(cmdKey), enabled: true)
             case .videoPlay: Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(0), enabled: true)
             case .videoSplitTool: Shortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(0), enabled: true)
