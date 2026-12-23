@@ -1,4 +1,5 @@
 import AppKit
+import QuickLook
 import SwiftUI
 
 struct MediaGalleryItem: Identifiable {
@@ -22,6 +23,9 @@ struct MediaGalleryItem: Identifiable {
     var kindLabel: String { kind == .recording ? "Video" : "Screenshot" }
 
     var hasLocalFile: Bool { FileManager.default.fileExists(atPath: previewURL.path) }
+
+    /// Quick Look needs a file on disk, so items that only exist in the cloud have none.
+    var quickLookURL: URL? { hasLocalFile ? previewURL : nil }
 
     static func cloudLink(_ value: String?) -> URL? {
         guard let value, let url = URL(string: value),
@@ -188,6 +192,24 @@ enum MediaGalleryCategory: String, CaseIterable, Identifiable {
     }
 }
 
+/// Icon-view geometry shared by the grid, its cards, and arrow-key navigation.
+enum MediaGalleryGrid {
+    static let iconSizeKey = "bs_galleryIconSize"
+    static let defaultIconSize: Double = 64
+    static let iconSizes: ClosedRange<CGFloat> = 48...256
+    static let spacing: CGFloat = 16
+    static let margin: CGFloat = 24
+
+    static func cellWidth(iconSize: CGFloat) -> CGFloat { iconSize + 48 }
+
+    static func columns(width: CGFloat, iconSize: CGFloat) -> Int {
+        max(1, Int((width - margin * 2 + spacing) / (cellWidth(iconSize: iconSize) + spacing)))
+    }
+
+    /// Two decode sizes keep large icons sharp on Retina without decoding again at every slider step.
+    static func thumbnailPixels(iconSize: CGFloat) -> CGFloat { iconSize > 160 ? 512 : 320 }
+}
+
 struct MediaGalleryContent: View {
     let items: [MediaGalleryItem]
     var refresh: () -> Void = {}
@@ -201,6 +223,8 @@ struct MediaGalleryContent: View {
     @State private var selection: String?
     @FocusState private var focusedItem: String?
     @State private var actionMessage: String?
+    @State private var quickLookURL: URL?
+    @AppStorage(MediaGalleryGrid.iconSizeKey) private var iconSize = MediaGalleryGrid.defaultIconSize
 
     var body: some View {
         let filtered = MediaGalleryItem.filtered(items, kind: category.kind, cloud: cloud, search: search)
@@ -258,16 +282,13 @@ struct MediaGalleryContent: View {
                             .width(76)
                     }
                     .tableStyle(.inset(alternatesRowBackgrounds: true))
-                    .onKeyPress(keys: [.return, .space]) { _ in
-                        guard let item = visible.first(where: { $0.id == selection }) else { return .ignored }
-                        actionMessage = item.open(cloud: cloud)
-                        return .handled
-                    }
+                    .onKeyPress(keys: [.return, .space], phases: .down) { handleKey($0, in: visible) }
                 } else {
                     GeometryReader { geometry in
                         ScrollViewReader { proxy in
                             ScrollView {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 16)], spacing: 24) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: MediaGalleryGrid.cellWidth(iconSize: iconSize)),
+                                                             spacing: MediaGalleryGrid.spacing)], spacing: 24) {
                                     ForEach(visible) { item in
                                         card(item)
                                             .focusable()
@@ -276,10 +297,16 @@ struct MediaGalleryContent: View {
                                             .id(item.id)
                                     }
                                 }
-                                .padding(24)
+                                .padding(MediaGalleryGrid.margin)
                             }
+                            .onChange(of: selection) {
+                                // Arrow keys in the Quick Look panel move the selection from outside the grid.
+                                if quickLookURL != nil, let selection { proxy.scrollTo(selection) }
+                            }
+                            // Key presses reach the focused card's ancestors, never the views inside it.
+                            .onKeyPress(keys: [.return, .space], phases: .down) { handleKey($0, in: visible) }
                             .onMoveCommand { direction in
-                                let columns = max(1, Int((geometry.size.width - 48 + 16) / 128))
+                                let columns = MediaGalleryGrid.columns(width: geometry.size.width, iconSize: iconSize)
                                 let index = visible.firstIndex { $0.id == selection } ?? 0
                                 let offset: Int
                                 switch direction {
@@ -309,9 +336,16 @@ struct MediaGalleryContent: View {
                     }
                     Spacer(minLength: 8)
                     Text("\(visible.count) items").monospacedDigit().fixedSize()
+                    if !listView {
+                        InspectorSlider("Icon Size", value: Binding(get: { CGFloat(iconSize) }, set: { iconSize = Double($0) }),
+                            range: MediaGalleryGrid.iconSizes, format: .points)
+                            .frame(width: 200)
+                            .help("Change the size of gallery items")
+                    }
                 }
                 .font(.caption).foregroundStyle(.secondary)
-                .padding(.horizontal, 16).padding(.vertical, 9)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
                 .background(.bar)
             }
             .background(Color(nsColor: .textBackgroundColor))
@@ -349,7 +383,17 @@ struct MediaGalleryContent: View {
         .scrollIndicators(.hidden)
         .tint(EditorChrome.accent)
         .onChange(of: category) { _, category in onCategoryChange(category) }
+        .quickLookPreview($quickLookURL, in: visible.compactMap(\.quickLookURL))
         .onChange(of: focusedItem) { if let focusedItem { selection = focusedItem } }
+        .onChange(of: selection) {
+            guard quickLookURL != nil else { return }
+            quickLookURL = visible.first { $0.id == selection }?.quickLookURL
+        }
+        .onChange(of: quickLookURL) {
+            guard let quickLookURL, visible.first(where: { $0.id == selection })?.quickLookURL != quickLookURL,
+                  let item = visible.first(where: { $0.quickLookURL == quickLookURL }) else { return }
+            select(item)
+        }
         .onChange(of: visible.map(\.id)) {
             if !visible.contains(where: { $0.id == selection }) { selection = nil }
         }
@@ -369,8 +413,29 @@ struct MediaGalleryContent: View {
 
     private func card(_ item: MediaGalleryItem) -> some View {
         MediaGalleryCard(item: item, cloud: cloud, listView: listView, selected: selection == item.id,
-            onSelect: { selection = item.id; if !listView { focusedItem = item.id } },
+            iconSize: iconSize,
+            onSelect: { select(item) },
+            onQuickLook: { toggleQuickLook(item) },
             onDeleteFailure: { actionMessage = $0 + " Refresh to review remaining items; local files already moved can be restored from Trash." })
+    }
+
+    private func select(_ item: MediaGalleryItem) {
+        selection = item.id
+        if !listView { focusedItem = item.id }
+    }
+
+    private func handleKey(_ press: KeyPress, in visible: [MediaGalleryItem]) -> KeyPress.Result {
+        guard let item = visible.first(where: { $0.id == selection }) else { return .ignored }
+        if press.key == .space { toggleQuickLook(item) }
+        else { actionMessage = item.open(cloud: cloud) }
+        return .handled
+    }
+
+    private func toggleQuickLook(_ item: MediaGalleryItem) {
+        guard quickLookURL == nil else { quickLookURL = nil; return }
+        select(item)
+        quickLookURL = item.quickLookURL
+        actionMessage = quickLookURL == nil ? "Quick Look needs a copy on this Mac, and this file was moved or deleted." : nil
     }
 }
 
@@ -379,7 +444,9 @@ struct MediaGalleryCard: View {
     let cloud: Bool
     var listView = false
     var selected = false
+    var iconSize = MediaGalleryGrid.defaultIconSize
     var onSelect: () -> Void = {}
+    var onQuickLook: () -> Void = {}
     var onDeleteFailure: (String) -> Void = { _ in }
     @State private var thumbnail: NSImage?
     @State private var error: String?
@@ -400,9 +467,8 @@ struct MediaGalleryCard: View {
                 .padding(.vertical, 3)
             } else {
                 artwork
-                    .frame(width: 64, height: 64)
+                    .frame(width: iconSize, height: iconSize)
                     .padding(10)
-                    .frame(height: 84)
                     .background(selected ? Color.primary.opacity(0.09) : .clear,
                                 in: RoundedRectangle(cornerRadius: 8))
                     .overlay(alignment: .topTrailing) {
@@ -430,16 +496,15 @@ struct MediaGalleryCard: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: open)
         .onTapGesture(perform: onSelect)
-        .onKeyPress(.return) { open(); return .handled }
-        .onKeyPress(.space) { open(); return .handled }
         .contextMenu { actions }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(item.title)
         .accessibilityValue(item.hasLocalFile ? (item.kind == .recording ? "Video" : "Screenshot") : "Local source unavailable")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Open", open)
+        .accessibilityAction(named: "Quick Look", onQuickLook)
         .accessibilityAction(named: "Select", onSelect)
-        .help(item.title + (item.hasLocalFile ? " — Double-click to open. Right-click for actions." : " — Local source unavailable for editing."))
+        .help(item.title + (item.hasLocalFile ? " — Double-click to open. Press Space for Quick Look. Right-click for actions." : " — Local source unavailable for editing."))
         .disabled(deleting)
         .alert(cloud ? "Delete this cloud share?" : "Move this capture to Trash?", isPresented: $confirmingDelete) {
             Button(cloud ? "Delete Cloud Share" : "Move to Trash", role: .destructive) { delete() }
@@ -449,14 +514,19 @@ struct MediaGalleryCard: View {
                 ? "The shared copy of “\(item.title)” will be permanently deleted and its link will stop working. Local files stay on your Mac."
                 : "“\(item.title)” and its local source and edit files will move to Trash. Close its editor first. Existing cloud shares stay online.")
         }
-        .task(id: [item.previewURL.path, String(describing: item.modifiedAt)]) {
+        .task(id: [item.previewURL.path, String(describing: item.modifiedAt), String(describing: thumbnailPixels)]) {
             let source = HistoryStore.ThumbnailSource(url: item.previewURL, kind: item.kind)
+            let maxSize = thumbnailPixels
             let decoded = await Task.detached(priority: .utility) {
-                HistoryStore.decodeThumbnail(source, maxSize: 320)
+                HistoryStore.decodeThumbnail(source, maxSize: maxSize)
             }.value
             guard !Task.isCancelled else { return }
             thumbnail = decoded
         }
+    }
+
+    private var thumbnailPixels: CGFloat {
+        MediaGalleryGrid.thumbnailPixels(iconSize: listView ? 24 : iconSize)
     }
 
     private var artwork: some View {
@@ -466,7 +536,7 @@ struct MediaGalleryCard: View {
                     .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
             } else {
                 Image(systemName: item.kind == .recording ? "video" : "photo")
-                    .font(.system(size: listView ? 24 : 40)).foregroundStyle(.secondary)
+                    .font(.system(size: listView ? 24 : iconSize * 0.625)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if item.kind == .recording {
@@ -487,6 +557,7 @@ struct MediaGalleryCard: View {
 
     @ViewBuilder private var actions: some View {
         Button("Open", systemImage: "arrow.up.right.square", action: open)
+        Button("Quick Look", systemImage: "eye", action: onQuickLook).disabled(!item.hasLocalFile)
         Button("Edit", systemImage: "pencil", action: edit).disabled(!item.hasLocalFile)
         if item.hasLocalFile {
             Button("Reveal in Finder", systemImage: "folder") {

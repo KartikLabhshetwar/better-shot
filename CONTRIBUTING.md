@@ -296,6 +296,8 @@ Media Gallery treats local availability and cloud links independently: a shared
 item with a local source belongs in both locations. Preserve package-based
 resolution when recording exports move or disappear, native table sorting,
 single-click selection, double-click opening, and deletion confirmations.
+Space toggles native Quick Look for items with a local file, and Return opens them.
+`MediaGalleryGrid` owns icon-view geometry, so the grid and arrow keys agree at every icon size.
 Gallery and Settings use resizable native navigation columns.
 
 `ShortcutRecorderField` uses a native search-field bezel, focus ring, and inline
