@@ -5,6 +5,17 @@ All notable changes to Better Shot will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Quick Look in the Media Gallery.** Select a screenshot or recording and press Space to see it in the native Quick Look panel. Press Space again or Escape to close it, and use the arrow keys to move between items. Return and double-click still open the item in BetterShot.
+- **Choose the icon size in the Media Gallery.** Drag Icon Size at the bottom of the icon view, from 48 to 256 points. BetterShot remembers the size.
+
+### Fixed
+
+- **Return opens the selected item in the Media Gallery's icon view.** The key press was ignored there and only worked in the list.
+
 ## [0.5.9] - 2026-10-11
 
 ### Added

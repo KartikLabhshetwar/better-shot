@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookUI
 import AVFoundation
 import Carbon
 import SwiftUI
@@ -1393,6 +1394,83 @@ private func checkLibraryWindowToolbars(items: [MediaGalleryItem]) async throws 
     print("PASS native gallery/Settings sidebar toolbars in both appearances, single reused Settings window" + (live ? ", displayed compact/wide snapshots and dark material rendering" : ""))
 }
 
+/// Drives the displayed gallery with real key events: Space opens and closes the native panel,
+/// arrow keys in the panel move the gallery selection, and Return opens the item in BetterShot.
+@MainActor
+private func checkGalleryQuickLook(items: [MediaGalleryItem], listView: Bool) async throws {
+    let items = items.sorted { $0.createdAt > $1.createdAt }
+    precondition(items.count == 3 && items.allSatisfy { $0.quickLookURL != nil })
+    NSApp.setActivationPolicy(.regular)
+    let window = NSWindow(contentViewController: NSHostingController(rootView: MediaGalleryContent(items: items, listView: listView)))
+    window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+    window.toolbarStyle = .unified
+    window.setContentSize(NSSize(width: 1080, height: 660))
+    window.isReleasedWhenClosed = false
+    window.center()
+    defer { window.contentViewController = nil; window.close() }
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    try await Task.sleep(for: .milliseconds(600))
+
+    func press(_ characters: String, _ code: UInt16, in target: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+    }
+    func wait(_ message: String, until condition: () -> Bool) async throws {
+        for _ in 0..<50 where !condition() { try await Task.sleep(for: .milliseconds(100)) }
+        precondition(condition(), message)
+    }
+    func panelIsOpen() -> Bool { QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible }
+    func previewedURL() -> URL? { panelIsOpen() ? QLPreviewPanel.shared().currentPreviewItem?.previewItemURL : nil }
+
+    if listView {
+        // The focused native table tracks the real mouse, so select its first row from the keyboard.
+        press("\u{F701}", 125, in: window)
+    } else {
+        func split(in view: NSView) -> NSSplitView? {
+            (view as? NSSplitView) ?? view.subviews.lazy.compactMap { split(in: $0) }.first
+        }
+        // The detail pane extends underneath the sidebar, so measure from the sidebar's edge.
+        let sidebar = split(in: window.contentView!)!.arrangedSubviews[0]
+        let origin = sidebar.convert(sidebar.bounds, to: nil)
+        let card = NSPoint(x: origin.maxX + 80, y: window.contentLayoutRect.maxY - 66)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: card, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+    }
+    try await Task.sleep(for: .milliseconds(700))
+
+    press(" ", 49, in: window)
+    try await wait("Space must open Quick Look for the selected item") { previewedURL() == items[0].quickLookURL }
+    // The panel ignores keys until its opening transition ends.
+    try await Task.sleep(for: .milliseconds(800))
+    press("\u{F703}", 124, in: QLPreviewPanel.shared())
+    try await wait("Right Arrow must preview the next item") { previewedURL() == items[1].quickLookURL }
+    press(" ", 49, in: QLPreviewPanel.shared())
+    try await wait("Space must close Quick Look") { !panelIsOpen() }
+    window.makeKeyAndOrderFront(nil)
+    try await Task.sleep(for: .milliseconds(300))
+    press(" ", 49, in: window)
+    try await wait("The gallery selection must follow the Quick Look panel") { previewedURL() == items[1].quickLookURL }
+    try await Task.sleep(for: .milliseconds(800))
+    press(" ", 49, in: QLPreviewPanel.shared())
+    try await wait("Space must close Quick Look again") { !panelIsOpen() }
+    window.makeKeyAndOrderFront(nil)
+    try await Task.sleep(for: .milliseconds(300))
+    let windows = Set(NSApp.windows.filter(\.isVisible).map(\.windowNumber))
+    press("\r", 36, in: window)
+    try await wait("Return must open the selected item in BetterShot") {
+        NSApp.windows.contains { $0.isVisible && !windows.contains($0.windowNumber) && !($0 is QLPreviewPanel) }
+    }
+    PreviewOverlay.shared.remove(items[1].previewURL)
+    print("PASS gallery \(listView ? "list" : "icon") view keys: Space toggles Quick Look, arrows move the selection, Return opens")
+}
+
 @MainActor
 private func checkMediaGallery(imageURL: URL, movieURL: URL) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1445,6 +1523,16 @@ private func checkMediaGallery(imageURL: URL, movieURL: URL) async throws {
     precondition(cloudOnly.open(cloud: false) != nil, "A missing local file must report an actionable opening error")
     precondition(MediaGalleryItem.filtered([cloudOnly], kind: nil, cloud: false, search: "").isEmpty)
     precondition(MediaGalleryItem.filtered([cloudOnly], kind: nil, cloud: true, search: "").count == 1)
+    precondition(cloudOnly.quickLookURL == nil, "Quick Look must not open a file that is not on this Mac")
+    precondition(entries.allSatisfy { $0.quickLookURL == $0.previewURL }, "Local media must be available to Quick Look")
+    let gridWidth: CGFloat = 570
+    precondition(MediaGalleryGrid.columns(width: gridWidth, iconSize: MediaGalleryGrid.defaultIconSize) == 4,
+                 "The default icon size must keep the original grid")
+    precondition(MediaGalleryGrid.columns(width: gridWidth, iconSize: MediaGalleryGrid.iconSizes.lowerBound) == 4)
+    precondition(MediaGalleryGrid.columns(width: gridWidth, iconSize: MediaGalleryGrid.iconSizes.upperBound) == 1)
+    precondition(MediaGalleryGrid.columns(width: 100, iconSize: 256) == 1, "Arrow keys must always have a column to move by")
+    precondition(MediaGalleryGrid.thumbnailPixels(iconSize: MediaGalleryGrid.iconSizes.upperBound) >= MediaGalleryGrid.iconSizes.upperBound * 2,
+                 "The largest icons must stay sharp on Retina displays")
     let localImage = MediaGalleryItem(id: "local-image", title: "Local screenshot", createdAt: Date(),
         kind: .screenshot, localURL: imageURL, editorURL: imageURL)
     let localVideo = MediaGalleryItem(id: "local-video", title: "Local video", createdAt: Date(),
@@ -1531,6 +1619,12 @@ private func checkMediaGallery(imageURL: URL, movieURL: URL) async throws {
             try bitmap.representation(using: .png, properties: [:])!.write(
                 to: output.appendingPathComponent("gallery-\(scheme)-\(Int(width)).png"))
         }
+        for (name, size) in [("small", MediaGalleryGrid.iconSizes.lowerBound), ("large", MediaGalleryGrid.iconSizes.upperBound)] {
+            UserDefaults.standard.set(Double(size), forKey: MediaGalleryGrid.iconSizeKey)
+            defer { UserDefaults.standard.removeObject(forKey: MediaGalleryGrid.iconSizeKey) }
+            try snapshot(MediaGalleryContent(items: snapshotItems), scheme: scheme, width: 780,
+                to: output.appendingPathComponent("gallery-\(name)-icons-\(scheme).png"), height: 620)
+        }
         for category in [MediaGalleryCategory.videos, .cloudScreenshots, .cloudVideos] {
             try snapshot(MediaGalleryContent(items: classified, category: category), scheme: scheme, width: 780,
                 to: output.appendingPathComponent("gallery-\(category.rawValue)-\(scheme).png"), height: 620)
@@ -1545,6 +1639,11 @@ private func checkMediaGallery(imageURL: URL, movieURL: URL) async throws {
             to: output.appendingPathComponent("gallery-empty-\(scheme).png"), height: 520)
     }
     try await checkLibraryWindowToolbars(items: snapshotItems)
+    if ProcessInfo.processInfo.environment["BETTERSHOT_CHECK_LIBRARY_WINDOWS"] == "1" {
+        for listView in [false, true] {
+            try await checkGalleryQuickLook(items: Array(snapshotItems.suffix(3)), listView: listView)
+        }
+    }
     try await checkGalleryDeletion(imageURL: imageURL, movieURL: movieURL, root: root)
     print("PASS gallery source merging, project reopening, local/cloud/type/search filters, missing local shares, and compact/light/dark layouts")
 }
