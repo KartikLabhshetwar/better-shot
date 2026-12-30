@@ -41,14 +41,9 @@ enum DeckStaging {
         if let retained = retainedCopies[url] { return retained }
         let previewURL = { (raw: URL) in raw.deletingPathExtension().appendingPathExtension("preview." + url.pathExtension) }
         guard let record = HistoryStore.shared.importCapture(
-            from: rawURL(for: url), named: url.lastPathComponent, deleteSource: false, companion: previewURL) else { return url }
+            from: rawURL(for: url), named: url.lastPathComponent,
+            companion: previewURL, companionSource: url) else { return url }
         let preview = previewURL(HistoryStore.shared.urlForRecord(record))
-        do {
-            try FileManager.default.copyItem(at: url, to: preview)
-        } catch {
-            HistoryStore.shared.deleteRecord(record)
-            return url
-        }
         HistoryStore.shared.setBeautifiedPath(preview.path, for: record.id)
         retainedCopies[url] = preview
         return preview

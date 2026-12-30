@@ -16,6 +16,7 @@ final class BetterShotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard ProcessInfo.processInfo.environment["BETTERSHOT_TESTING"] != "1" else { return }
+        DeckPasteApplicationTracker.shared.start()
         DeckStaging.purge()
         AppPreferences.migrateEditorPreferences()
         AppPreferences.applyAppearance()

@@ -241,7 +241,7 @@ final class CaptureOrchestrator {
         // The capture is named once, here. Its raw source, library copy, and
         // every later Copy or Save keep this name.
         let fileName = ScreenshotFileNaming.currentFileName(extension: AppPreferences.exportFormat.fileExtension)
-        let staging = await Task.detached { () -> (URL, CGImage)? in
+        let staging = await Task.detached { () -> (URL, CGImage?)? in
             guard let folder = try? DeckStaging.makeCaptureDirectory() else { return nil }
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -252,7 +252,8 @@ final class CaptureOrchestrator {
             }
             let scale = min(1, thumbnailEdge / CGFloat(max(rendered.width, rendered.height)))
             let colorSpace = rendered.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-            let thumbnail = (try? AnnotationScenePreviewRenderer.downscaled(rendered, scale: scale, colorSpace: colorSpace)) ?? rendered
+            let thumbnail = (try? AnnotationScenePreviewRenderer.downscaled(rendered, scale: scale, colorSpace: colorSpace))
+                ?? (try? AnnotationScenePreviewRenderer.downscaled(rendered, scale: scale / 2, colorSpace: colorSpace))
             return (staged, thumbnail)
         }.value
 
@@ -264,7 +265,7 @@ final class CaptureOrchestrator {
         }
         do {
             try FileManager.default.moveItem(at: url, to: DeckStaging.rawURL(for: stagedURL))
-            return (stagedURL, NSImage(cgImage: thumbnail, size: .zero))
+            return (stagedURL, thumbnail.map { NSImage(cgImage: $0, size: .zero) })
         } catch {
             DeckStaging.discard(stagedURL)
             return (Self.unstagedCapture(url, named: fileName), nil)

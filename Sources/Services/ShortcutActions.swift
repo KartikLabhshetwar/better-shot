@@ -89,6 +89,14 @@ extension ShortcutService {
             PreviewOverlay.shared.toggleVisibility()
         case .savePreviews:
             PreviewOverlay.shared.saveAll()
+        case .copyPreviews:
+            await PreviewOverlay.shared.copyBatch(paste: false)
+        case .pastePreviews:
+            if UserDefaults.standard.bool(forKey: AgentToolkitSettings.enabledKey) {
+                await PreviewOverlay.shared.copyForLLM()
+            } else {
+                await PreviewOverlay.shared.copyBatch(paste: true)
+            }
         case .closePreviews:
             let overlay = PreviewOverlay.shared
             if overlay.hasStagedItems {

@@ -1,0 +1,4 @@
+Sources/AgentToolkit/AgentToolkitSettings.swift
+Sources/AgentToolkit/AgentImageEncoder.swift
+Sources/AgentToolkit/AgentOCRRecognizer.swift
+Sources/AgentToolkit/AgentCaptureBatch.swift

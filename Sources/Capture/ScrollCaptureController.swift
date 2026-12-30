@@ -37,6 +37,7 @@ final class ScrollCaptureController {
     private let captureRectCG: CGRect
     private let backingScale: CGFloat
     private let captureQueue = DispatchQueue(label: "bettershot.scrollcapture", qos: .userInitiated)
+    private let settler = ScrollFrameSettler()
 
     private var shotA: CGImage?
     private var headerHeight = 0
@@ -160,9 +161,10 @@ final class ScrollCaptureController {
                                            .boundsIgnoreFraming)?.takeRetainedValue()
     }
 
-    /// Grabs frames until two consecutive TIFF representations match byte for byte, returning the last frame if the content keeps animating.
+    /// Returns the first stable pair, or the last frame if the content keeps animating.
+    /// Frames are compared through a reused pixel scratch, so settling performs
+    /// no full-frame TIFF or data-provider allocations.
     private func captureSettledFrame() async -> CGImage? {
-        var previousTIFF: Data?
         var previousFrame: CGImage?
         var waitNs: UInt64 = 10_000_000
 
@@ -172,10 +174,10 @@ final class ScrollCaptureController {
                 try? await Task.sleep(nanoseconds: 30_000_000)
                 continue
             }
-            let tiff = await onCaptureQueue { NSBitmapImageRep(cgImage: frame).tiffRepresentation }
+            let comparator = settler
+            let matches = await onCaptureQueue { comparator.isRepeat(frame) }
             guard !isCancelled, !Task.isCancelled else { return nil }
-            if let tiff, tiff == previousTIFF { return frame }
-            previousTIFF = tiff
+            if matches { return frame }
             previousFrame = frame
             try? await Task.sleep(nanoseconds: waitNs)
             waitNs = min(waitNs * 3 / 2, 80_000_000)
