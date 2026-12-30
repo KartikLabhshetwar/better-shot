@@ -100,7 +100,7 @@ struct PreferencesView: View {
                         removal: .opacity
                     ))
             }
-            .animation(.easeOut(duration: 0.18), value: navigation.page)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: navigation.page)
             .toggleStyle(.switch)
             .scrollIndicators(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -869,6 +869,23 @@ private struct DefaultConfigPreview: View {
 // MARK: - Capture Settings
 
 struct CaptureSettingsTab: View {
+    @AppStorage(AgentToolkitSettings.enabledKey) private var agentEnabled = false
+    @AppStorage(AgentToolkitSettings.longEdgeKey) private var agentLongEdge = AgentToolkitSettings.defaultLongEdge
+    @AppStorage(AgentToolkitSettings.includeOCRKey) private var agentOCR = true
+    @AppStorage(AgentToolkitSettings.includeMetadataKey) private var agentMetadata = false
+    @AppStorage(AgentToolkitSettings.targetKey) private var agentTarget = AgentToolkitSettings.Target.generic.rawValue
+
+    private var agentTargetProfile: AgentToolkitSettings.Target {
+        AgentToolkitSettings.Target(persistedValue: agentTarget) ?? .generic
+    }
+
+    private var agentTargetSelection: Binding<AgentToolkitSettings.Target> {
+        Binding(
+            get: { AgentToolkitSettings.Target(persistedValue: agentTarget) ?? .generic },
+            set: { agentTarget = $0.rawValue }
+        )
+    }
+
     @AppStorage("bs_selfTimerDelay") private var selfTimerRaw: Int = 0
     @AppStorage("bs_overlayFollowsMouse") private var overlayFollowsMouse: Bool = true
     @AppStorage("bs_overlayPinnedDisplayID") private var overlayPinnedDisplayIDRaw: Int = 0
@@ -993,12 +1010,48 @@ struct CaptureSettingsTab: View {
                     .onChange(of: keepInDeckUntilSaved) { PreviewOverlay.shared.refreshSettings() }
             }
 
+            SettingsGroup("Agent Toolkit") {
+                SettingToggle("Agent Mode", caption: "Prepare compact captures and optional on-device text for Copy for AI.", isOn: $agentEnabled)
+                SettingsDivider()
+                SettingRow("Image long edge", caption: "Tall scroll captures can use multiple parts.") {
+                    Picker("Image long edge", selection: $agentLongEdge) {
+                        Text("1280 px").tag(1280)
+                        Text("1568 px").tag(1568)
+                        Text("Full").tag(0)
+                    }
+                    .labelsHidden()
+                }
+                SettingsDivider()
+                SettingRow("Image codec", caption: "Picks the smallest sharp result among the codecs this Mac can write for the target.") {
+                    Text(AgentImageEncoder.codecSummary(for: agentTargetProfile))
+                        .foregroundStyle(.secondary)
+                }
+                SettingsDivider()
+                SettingRow("Target profile", caption: "Preferred destination for compact captures.") {
+                    Picker("Target profile", selection: agentTargetSelection) {
+                        ForEach(AgentToolkitSettings.Target.allCases, id: \.self) { target in
+                            Text(target.displayName).tag(target)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                SettingsDivider()
+                SettingToggle("Recognize text", caption: "Extract text and barcodes on this Mac.", isOn: $agentOCR)
+                SettingsDivider()
+                SettingToggle("Include size metadata", caption: "Include original and compact byte counts.", isOn: $agentMetadata)
+            }
+
             SettingsResetRow(caption: "Keyboard shortcuts are not affected.") {
                 isConfirmingReset = true
             }
         }
         .alert("Restore Capture settings to their defaults?", isPresented: $isConfirmingReset) {
             Button("Restore Defaults", role: .destructive) {
+                agentEnabled = false
+                agentLongEdge = AgentToolkitSettings.defaultLongEdge
+                agentOCR = true
+                agentMetadata = false
+                agentTarget = AgentToolkitSettings.Target.generic.rawValue
                 selfTimerRaw = 0
                 overlayFollowsMouse = true
                 overlayPinnedDisplayIDRaw = 0
@@ -1010,6 +1063,11 @@ struct CaptureSettingsTab: View {
                 preselectPreviousRegion = true
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .onAppear {
+            if agentTarget != agentTargetProfile.rawValue {
+                agentTarget = agentTargetProfile.rawValue
+            }
         }
     }
 }

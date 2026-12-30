@@ -11,6 +11,8 @@ final class HistoryStore {
     private(set) var records: [CaptureRecord] = []
     private let storageDir: URL
     private let manifestURL: URL
+    private var manifestBatchDepth = 0
+    private var manifestNeedsSave = false
 
     init(storageDirectory: URL? = nil) {
         storageDir = storageDirectory ?? ScreenshotHistoryStore.applicationSupportDirectory
@@ -31,7 +33,8 @@ final class HistoryStore {
     /// `companion` maps a storage URL to a file that will be written beside it;
     /// the chosen name leaves that path free too.
     func importCapture(from tempURL: URL, named fileName: String? = nil, deleteSource: Bool = true,
-                       kind: CaptureKind = .screenshot, companion: ((URL) -> URL)? = nil) -> CaptureRecord? {
+                       kind: CaptureKind = .screenshot, companion: ((URL) -> URL)? = nil,
+                       companionSource: URL? = nil) -> CaptureRecord? {
         let kind = CaptureKind.resolved(for: tempURL, fallback: kind)
         let name = fileName ?? tempURL.lastPathComponent
         let storedName = ScreenshotFileNaming.fileName(of: URL(fileURLWithPath: name), extension: tempURL.pathExtension)
@@ -40,9 +43,29 @@ final class HistoryStore {
             exists(url) || companion.map { exists($0(url)) } == true
         }
 
+        let manager = FileManager.default
+        var copiedCompanion: URL?
+        var removeSourceAfterImport = false
         do {
-            try FileManager.default.copyItem(at: tempURL, to: destURL)
+            if let companionSource, let companionURL = companion?(destURL) {
+                try manager.copyItem(at: companionSource, to: companionURL)
+                copiedCompanion = companionURL
+            }
+            if deleteSource {
+                let values: Set<URLResourceKey> = [.volumeIdentifierKey]
+                let sourceVolume = try? tempURL.resourceValues(forKeys: values).volumeIdentifier as? NSObject
+                let destinationVolume = try? storageDir.resourceValues(forKeys: values).volumeIdentifier as? NSObject
+                if let sourceVolume, sourceVolume == destinationVolume {
+                    try manager.moveItem(at: tempURL, to: destURL)
+                } else {
+                    try manager.copyItem(at: tempURL, to: destURL)
+                    removeSourceAfterImport = true
+                }
+            } else {
+                try manager.copyItem(at: tempURL, to: destURL)
+            }
         } catch {
+            if let copiedCompanion { try? manager.removeItem(at: copiedCompanion) }
             print("Failed to import capture: \(error)")
             return nil
         }
@@ -57,8 +80,8 @@ final class HistoryStore {
         )
         insert(record)
 
-        if deleteSource {
-            try? FileManager.default.removeItem(at: tempURL)
+        if removeSourceAfterImport {
+            try? manager.removeItem(at: tempURL)
         }
 
         return record
@@ -344,7 +367,21 @@ final class HistoryStore {
         URL(fileURLWithPath: path).standardizedFileURL.path.hasPrefix(storageDir.standardizedFileURL.path + "/")
     }
 
+    func batchManifestUpdates(_ changes: () -> Void) {
+        manifestBatchDepth += 1
+        defer {
+            manifestBatchDepth -= 1
+            if manifestBatchDepth == 0, manifestNeedsSave { saveRecords() }
+        }
+        changes()
+    }
+
     private func saveRecords() {
+        guard manifestBatchDepth == 0 else {
+            manifestNeedsSave = true
+            return
+        }
+        manifestNeedsSave = false
         guard let data = try? JSONEncoder().encode(records) else { return }
         try? data.write(to: manifestURL, options: .atomic)
     }

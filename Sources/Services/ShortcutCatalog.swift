@@ -61,6 +61,8 @@ extension ShortcutService {
         case togglePreviews = 50
         case savePreviews = 51
         case closePreviews = 52
+        case pastePreviews = 53
+        case copyPreviews = 54
         case imageBackground = 100
         case imageSelect = 101
         case imageCrop = 102
@@ -145,6 +147,8 @@ extension ShortcutService {
             case .togglePreviews: "Hide / Show Capture Deck"
             case .savePreviews: "Save All Captures in Deck"
             case .closePreviews: "Close All Captures in Deck"
+            case .pastePreviews: "Paste Selected / All Captures in Deck"
+            case .copyPreviews: "Copy Selected / All Captures in Deck"
             case .imageBackground: "Background Inspector"
             case .imageSelect: "Select / Move Tool"
             case .imageCrop: "Crop Tool"
@@ -205,7 +209,7 @@ extension ShortcutService {
             case .region, .fullscreen, .window, .previousRegion, .timedRegion, .regionCopy, .regionSave, .regionEdit, .regionPin, .scrollCapture: .screenshots
             case .ocr, .ocrSingleLine, .colorPicker: .ocr
             case .recordingOptions, .recordArea, .stopRecording, .pauseRecording, .restartRecording, .discardRecording: .recording
-            case .togglePreviews, .savePreviews, .closePreviews: .preview
+            case .togglePreviews, .savePreviews, .closePreviews, .pastePreviews, .copyPreviews: .preview
             case .imageBackground, .imageSelect, .imageCrop, .imageRectangle, .imageFilledRectangle, .imageEllipse, .imageLine, .imageArrow, .imageFreehand, .imageCounter, .imageText, .imageHighlight, .imagePixelate, .imageBlur: .imageTools
             case .imageSave, .imageExport, .imageCopy, .imageShare, .imageUndo, .imageRedo, .imageSelectAll, .imageDelete, .imageZoomIn, .imageZoomOut, .imageFit, .imageActualSize, .imageIncreaseSize, .imageDecreaseSize, .imageRotateLeft, .imageRotateRight, .imageFlipHorizontal, .imageFlipVertical: .imageEditing
             case .videoSave, .videoExport, .videoShare, .videoPlay, .videoStart, .videoEnd, .videoSplitTool, .videoCut, .videoDelete, .videoUndo, .videoRedo, .videoZoomIn, .videoZoomOut, .videoFit, .videoCrop, .videoBlur, .videoPixelate, .videoInspector, .videoAddZoom: .videoEditing
@@ -229,6 +233,7 @@ extension ShortcutService {
             case .colorPicker: .defaultColorPicker
             case .recording: .defaultRecording
             case .recordingOptions: .defaultRecordingOptions
+            case .pastePreviews: Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | optionKey), enabled: true)
             case .imageSelect: Shortcut(keyCode: UInt32(kVK_ANSI_H), modifiers: UInt32(0), enabled: true)
             case .imageCrop: Shortcut(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(0), enabled: true)
             case .imageRectangle: Shortcut(keyCode: UInt32(kVK_ANSI_R), modifiers: UInt32(0), enabled: true)

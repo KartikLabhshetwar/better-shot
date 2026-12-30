@@ -54,6 +54,12 @@ subtitles and teleprompter speech tracking need macOS 26.
   Export MP4 or MOV at 30 or 60 fps.
 - **Sharing:** copy, save, pin, or drag from the floating preview, browse everything in the
   Media Gallery, and share links through your own Cloudflare R2 bucket.
+- **Capture Deck:** select captures with Command-click or Shift-click, then copy, save,
+  or paste the selection or the whole deck. Paste uses Accessibility and checks Secure
+  Input and the target before sending Command-V; it never submits a message.
+- **Agent Toolkit:** enable it in Settings > Capture to copy compact image and video
+  derivatives and on-device OCR for AI targets. Long captures can be tiled; omitted
+  parts are reported. Original captures remain unchanged.
 
 Original captures and source recordings are never modified.
 
@@ -80,6 +86,7 @@ Original captures and source recordings are never modified.
 | Recording options | `⌘⇧5` |
 | OCR text scan | `⌘⇧O` |
 | Color picker | `⌘⇧C` |
+| Paste selected or all deck captures | `⌘⌥V` |
 
 Change shortcuts in **Settings > Shortcuts**. New installs save screenshots to the
 Desktop; change the folder, file names, or automatic saving in
@@ -90,7 +97,7 @@ Desktop; change the folder, file names, or automatic saving in
 | Permission | Used for |
 | --- | --- |
 | Screen & System Audio Recording | Screenshots, recordings, and system audio |
-| Accessibility | Global shortcuts |
+| Accessibility | Global shortcuts and guarded deck paste |
 | Input Monitoring | Cursor effects and shortcut overlays. Plain typing is never recorded. |
 | Microphone | Voice in recordings |
 | Camera | Camera recording |

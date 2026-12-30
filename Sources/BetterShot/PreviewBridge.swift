@@ -1,16 +1,18 @@
 import AppKit
 
-/// Bridges BetterShot's preview-stack call sites onto BetterShot's single-card
-/// PreviewOverlay: collapsing hides the card under the editor, and the stack
+/// Bridges BetterShot's preview-stack call sites onto the Capture Deck.
+/// Collapsing hides the deck under the editor, and the stack
 /// bookkeeping the editor expects (apply, dismiss) needs no counterpart here.
 final class ScreenshotPreviewStack {
     static let shared = ScreenshotPreviewStack()
 
     func collapse() {
-        PreviewOverlay.shared.hide()
+        PreviewOverlay.shared.hideForEditor()
     }
 
-    func expand() {}
+    func expand() {
+        PreviewOverlay.shared.restoreAfterEditor()
+    }
 
     @discardableResult
     func applyAnnotation(originalURL: URL, historyURL: URL) -> Bool {
